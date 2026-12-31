@@ -31,7 +31,7 @@ function Row({ family }: { family: Family }) {
   }
   return (
     <div className="hp-ov__row" data-rp-id={family.id} data-rp-type="rightplace.hardware-playground.device" data-rp-label={family.name}>
-      <button type="button" className="hp-ov__cell hp-ov__name" title={net ? undefined : "The name the device reports about itself"} onClick={() => ui.go(family.id)}>
+      <button type="button" className="hp-ov__cell hp-ov__name" aria-label={`${family.name}, ${sub}`} title={net ? undefined : "The name the device reports about itself"} onClick={() => ui.go(family.id)}>
         <Icon name={info.kind} size={18} />
         <span><b>{family.name}</b><small>{sub}</small></span>
       </button>

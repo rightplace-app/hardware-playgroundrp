@@ -63,7 +63,7 @@ function Page({ ctx }: { ctx: AppletCtx }) {
   }, [roster]);
   // A device that was plugged in, turned on or turned off shows when the person comes back.
   useEffect(() => {
-    const look = () => { if (!document.hidden) roster.items.forEach((item) => { if (!item.isOpen && !item.state.opening) void item.refresh(); }); };
+    const look = () => { if (document.hidden) return; void roster.follow(); roster.items.forEach((item) => { if (!item.isOpen && !item.state.opening) void item.refresh(); }); };
     document.addEventListener("visibilitychange", look);
     window.addEventListener("focus", look);
     return () => { document.removeEventListener("visibilitychange", look); window.removeEventListener("focus", look); };

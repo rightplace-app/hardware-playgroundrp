@@ -191,7 +191,7 @@ button.hp-wire__label{display:flex;align-items:center;gap:5px}
 .hp-ov__head{padding:0 0 8px;color:var(--hp-soft)}
 .hp-ov__steps{display:grid;grid-template-columns:repeat(3,1fr)}
 .hp-ov__steps span{text-align:center}
-.hp-ov__row{display:contents}
+.hp-ov__row{display:grid;grid-column:1/-1;grid-template-columns:subgrid}
 .hp-ov__cell{display:flex;align-items:center;min-height:62px;border-top:1px solid var(--hp-line)}
 .hp-ov__name{gap:12px;width:100%}
 .hp-ov__name:hover b{text-decoration:underline;text-underline-offset:3px}

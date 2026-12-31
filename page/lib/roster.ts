@@ -38,8 +38,7 @@ export class Roster {
   async load(): Promise<void> {
     this.loading = true; this.failed = null; this.emit();
     try {
-      const saved = this.ctx.sdk.viewState ? await this.ctx.sdk.viewState.get<Saved[]>(KEY) : null;
-      const rows = (Array.isArray(saved) ? saved : []).filter((row) => row && FAMS.includes(row.fam) && (isNet(row.fam) || !!row.deviceKey));
+      const rows = await this.read();
       this.items.forEach((item) => this.letGo(item));
       this.items = rows.map((row) => this.take(row));
     } catch (error) {
@@ -58,7 +57,7 @@ export class Roster {
     const family = this.take({ id: crypto.randomUUID(), fam, deviceKey: dev?.deviceKey, label: dev?.label, ...(typeof path === "string" ? { path } : {}) });
     this.items = [...this.items, family];
     this.changed();
-    void this.save();
+    void this.save((rows) => [...rows, this.row(family)]);
     log(family, "Added to the Overview");
     void family.refresh();
     return { family, added: true };
@@ -69,7 +68,7 @@ export class Roster {
     this.items = this.items.filter((item) => item !== family);
     this.letGo(family);
     this.changed();
-    void this.save();
+    void this.save((rows) => rows.filter((row) => row.id !== family.id));
     await family.close();
     log(family, "Removed from the Overview");
   }
@@ -83,7 +82,7 @@ export class Roster {
       family.state.key = row.deviceKey;
       family.lastDev = { deviceKey: row.deviceKey, connected: false, label: row.label ?? null, facts: row.path ? { path: row.path } : null };
     }
-    family.onKeep = () => { this.changed(); void this.save(); };
+    family.onKeep = () => { this.changed(); void this.save((rows) => rows.map((saved) => (saved.id === family.id ? this.row(family) : saved))); };
     family.onOther = (deviceKey) => void this.other(family, deviceKey);
     this.undo.set(row.id, family.subscribeState(this.emit));
     return family;
@@ -110,22 +109,48 @@ export class Roster {
     this.emit();
   }
 
-  private save(): Promise<void> {
+  private row(item: Family): Saved {
+    const path = item.lastDev?.facts?.path;
+    const kept = KEPT[item.fam];
+    return {
+      id: item.id, fam: item.fam,
+      ...(item.state.key ? { deviceKey: item.state.key, label: item.lastDev?.label ?? null } : {}),
+      ...(typeof path === "string" ? { path } : {}),
+      ...(kept ? { opts: Object.fromEntries(kept.map((key) => [key, String(item.opts[key] ?? "")])) } : {}),
+    };
+  }
+
+  private async read(): Promise<Saved[]> {
+    const saved = await this.ctx.sdk.viewState?.get<Saved[]>(KEY);
+    return (Array.isArray(saved) ? saved : []).filter((row) => row && FAMS.includes(row.fam) && (isNet(row.fam) || !!row.deviceKey));
+  }
+
+  /**
+   * Changes one entry of the saved list. The list is read again first, because the same Playground
+   * can be open in another window; one change after the other, so that none is lost.
+   */
+  private save(change: (rows: Saved[]) => Saved[]): Promise<void> {
     const store = this.ctx.sdk.viewState;
-    if (!store || this.failed || this.loading) return this.writing;
-    const rows: Saved[] = this.items.map((item) => {
-      const path = item.lastDev?.facts?.path;
-      const kept = KEPT[item.fam];
-      return {
-        id: item.id, fam: item.fam,
-        ...(item.state.key ? { deviceKey: item.state.key, label: item.lastDev?.label ?? null } : {}),
-        ...(typeof path === "string" ? { path } : {}),
-        ...(kept ? { opts: Object.fromEntries(kept.map((key) => [key, String(item.opts[key] ?? "")])) } : {}),
-      };
-    });
-    // One after the other, so that an earlier list never lands on a later one.
-    this.writing = this.writing.then(() => store.set(KEY, rows)).catch(() => this.onSaveError?.());
+    if (!store || this.failed) return this.writing;
+    this.writing = this.writing.then(async () => store.set(KEY, change(await this.read()))).catch(() => this.onSaveError?.());
     return this.writing;
+  }
+
+  /** Takes over what another window added or removed. A device that is open here stays. */
+  async follow(): Promise<void> {
+    if (!this.keeps || this.loading || this.failed) return;
+    await this.writing;
+    const before = this.items;
+    let rows: Saved[];
+    try { rows = await this.read(); } catch { return; }
+    if (this.items !== before) return;
+    const kept = before.filter((item) => item.isOpen || item.state.opening || rows.some((row) => row.id === item.id));
+    const added = rows.filter((row) => !before.some((item) => item.id === row.id)).map((row) => this.take(row));
+    if (kept.length === before.length && !added.length) return;
+    before.filter((item) => !kept.includes(item)).forEach((item) => this.letGo(item));
+    this.items = [...kept, ...added];
+    this.changed();
+    added.forEach((item) => void item.refresh());
   }
 }
 
