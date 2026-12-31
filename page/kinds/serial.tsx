@@ -112,7 +112,7 @@ export function SerialView({ family }: { family: Family }) {
     if (!session) return;
     const next = !d[name];
     session.setSignals({ [name]: next }).then(
-      () => { d[name] = next; log("serial", `Set ${name.toUpperCase()} ${next ? "on" : "off"}`); family.bump(); },
+      () => { d[name] = next; log(family, `Set ${name.toUpperCase()} ${next ? "on" : "off"}`); family.bump(); },
       (error) => family.fail(error, `${name.toUpperCase()} was not set.`),
     );
   };
@@ -122,7 +122,7 @@ export function SerialView({ family }: { family: Family }) {
     if (!text) return;
     const bytes = new TextEncoder().encode(text);
     session.write(bytes).then(
-      (written) => { d.tx += written; d.entries.push({ d: "out", bytes }); log("serial", `Sent ${written} bytes: ${o.line}`); o.line = ""; family.bump(); },
+      (written) => { d.tx += written; d.entries.push({ d: "out", bytes }); log(family, `Sent ${written} bytes: ${o.line}`); o.line = ""; family.bump(); },
       (error) => family.fail(error, "The line was not sent."),
     );
   };
@@ -212,7 +212,7 @@ export function SerialView({ family }: { family: Family }) {
                 .then(() => new Promise((done) => setTimeout(done, 100)))
                 .then(() => session.setSignals(back))
                 .then(
-                  () => log("serial", "Reset the board: DTR off and RTS on for 100 ms, then back"),
+                  () => log(family, "Reset the board: DTR off and RTS on for 100 ms, then back"),
                   (error) => family.fail(error, "The board was not reset."),
                 );
             }}
@@ -226,7 +226,7 @@ export function SerialView({ family }: { family: Family }) {
             disabled={!open}
             onClick={() => {
               session?.sendBreak(250).then(
-                () => { log("serial", "Held the break condition for 250 ms"); ui.toast("Break sent"); },
+                () => { log(family, "Held the break condition for 250 ms"); ui.toast("Break sent"); },
                 (error) => family.fail(error, "The break was not sent."),
               );
             }}

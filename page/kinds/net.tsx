@@ -1,11 +1,11 @@
-// Local network: TCP and UDP side by side, each with its own wire, because RightPlace turns them
-// on and approves them apart.
+// Local network: a TCP connection or a UDP port. Each is added to the Overview by itself, because
+// RightPlace turns them on and approves them apart.
 
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef } from "react";
 import type { AppletCtx } from "@rightplace/applet-sdk/v2";
 import { codeOf, log, parseNumber, sdkOf, useFamily, type Family } from "../lib/core";
 import { Icon } from "../lib/icons";
-import { Field, Notice, Stage, Wire, useUi, type MenuItem, type Ui } from "../lib/parts";
+import { Field, FamilyFrame, useUi, type MenuItem, type Ui } from "../lib/parts";
 
 interface Connection {
   onData(listener: (data: Uint8Array, dropped: number) => void, onEnd?: (error: unknown) => void): () => void;
@@ -31,7 +31,7 @@ interface Message { d: "in" | "out"; text: string; who: string }
 const decoder = new TextDecoder();
 const push = (list: Message[], message: Message) => { list.push(message); if (list.length > 200) list.shift(); };
 
-export function setupNet(ctx: AppletCtx, tcp: Family, udp: Family): void {
+export function setupTcp(ctx: AppletCtx, tcp: Family): void {
   const client = (): Client | undefined => sdkOf(ctx).net;
 
   tcp.opts = { host: "", port: "", line: "" };
@@ -61,6 +61,10 @@ export function setupNet(ctx: AppletCtx, tcp: Family, udp: Family): void {
     signal: () => [String(tcp.data.rx), " bytes in"],
   };
 
+}
+
+export function setupUdp(ctx: AppletCtx, udp: Family): void {
+  const client = (): Client | undefined => sdkOf(ctx).net;
   udp.opts = { bind: "", to: "", toPort: "", text: "ping", bcast: false };
   const freshUdp = () => ({ m: [] as Message[], rx: 0, tx: 0, n: 0, groups: [] as string[], port: null as Port | null, local: 0 });
   udp.data = freshUdp();
@@ -98,8 +102,8 @@ export function tcpMenu(ctx: AppletCtx, family: Family, ui: Ui): MenuItem[] {
     label: `Check: ${label}`,
     run: () => {
       client.connect(host, port).then(
-        (conn) => { void conn.close(); log("tcp", `Was not refused: ${host}:${port} was connected`, true); ui.toast("It was not refused"); },
-        (error) => { log("tcp", `Refused, as it should be: ${host}:${port} answered ${codeOf(error)}`); ui.toast("Refused, as it should be"); },
+        (conn) => { void conn.close(); log(family, `Was not refused: ${host}:${port} was connected`, true); ui.toast("It was not refused"); },
+        (error) => { log(family, `Refused, as it should be: ${host}:${port} answered ${codeOf(error)}`); ui.toast("Refused, as it should be"); },
       );
     },
   });
@@ -112,8 +116,8 @@ export function udpMenu(family: Family, ui: Ui): MenuItem[] {
     label: `Check: ${label}`,
     run: () => {
       port.send(host, 9, "x").then(
-        () => { log("udp", `Was not refused: a datagram went to ${host}`, true); ui.toast("It was not refused"); },
-        (error) => { log("udp", `Refused, as it should be: ${host} answered ${codeOf(error)}`); ui.toast("Refused, as it should be"); },
+        () => { log(family, `Was not refused: a datagram went to ${host}`, true); ui.toast("It was not refused"); },
+        (error) => { log(family, `Refused, as it should be: ${host} answered ${codeOf(error)}`); ui.toast("Refused, as it should be"); },
       );
     },
   });
@@ -145,7 +149,7 @@ function TcpOpen({ family }: { family: Family }) {
     if (!conn || !o.line) return;
     const text = `${o.line}\r\n`;
     conn.write(text).then(
-      (written) => { d.tx += written; push(d.m, { d: "out", text, who: `${written} bytes` }); log("tcp", `Sent ${written} bytes`); o.line = ""; family.bump(); },
+      (written) => { d.tx += written; push(d.m, { d: "out", text, who: `${written} bytes` }); log(family, `Sent ${written} bytes`); o.line = ""; family.bump(); },
       (error) => family.fail(error, "The line was not sent."),
     );
   };
@@ -171,14 +175,14 @@ function UdpOpen({ family }: { family: Family }) {
   const set = (key: string) => (value: string) => { o[key] = value; family.bump(); };
   const join = (group: string) => {
     port?.joinMulticast(group).then(
-      () => { if (!d.groups.includes(group)) d.groups.push(group); log("udp", `Joined the group ${group}`); family.bump(); },
+      () => { if (!d.groups.includes(group)) d.groups.push(group); log(family, `Joined the group ${group}`); family.bump(); },
       (error) => family.fail(error, `The group ${group} was not joined.`),
     );
   };
   const target = (host: string, bcast: boolean) => () => {
     const apply = () => { o.to = host; o.bcast = bcast; family.bump(); };
     if (bcast === o.bcast) { apply(); return; }
-    port?.setBroadcast(bcast).then(() => { log("udp", `Broadcast ${bcast ? "on" : "off"}`); apply(); }, (error) => family.fail(error, "Broadcast was not changed."));
+    port?.setBroadcast(bcast).then(() => { log(family, `Broadcast ${bcast ? "on" : "off"}`); apply(); }, (error) => family.fail(error, "Broadcast was not changed."));
   };
   const send = () => {
     const toPort = parseNumber(String(o.toPort));
@@ -186,7 +190,7 @@ function UdpOpen({ family }: { family: Family }) {
     if (!port || !o.text) return;
     if (!host || toPort === null || toPort < 1 || toPort > 65535) { family.refuseHere("Choose where the datagram goes, and a port from 1 to 65535."); return; }
     port.send(host, toPort, o.text).then(
-      (written) => { d.tx += written; push(d.m, { d: "out", text: o.text, who: `to ${o.bcast ? "broadcast" : host}:${toPort}` }); log("udp", `Sent ${written} bytes to ${host}:${toPort}`); family.bump(); },
+      (written) => { d.tx += written; push(d.m, { d: "out", text: o.text, who: `to ${o.bcast ? "broadcast" : host}:${toPort}` }); log(family, `Sent ${written} bytes to ${host}:${toPort}`); family.bump(); },
       (error) => family.fail(error),
     );
   };
@@ -202,7 +206,7 @@ function UdpOpen({ family }: { family: Family }) {
               className="hp-tool"
               aria-label={`Leave ${group}`}
               title="Leave the group"
-              onClick={() => { port?.leaveMulticast(group).then(() => { d.groups = d.groups.filter((item: string) => item !== group); log("udp", `Left the group ${group}`); family.bump(); }, (error) => family.fail(error, `The group ${group} was not left.`)); }}
+              onClick={() => { port?.leaveMulticast(group).then(() => { d.groups = d.groups.filter((item: string) => item !== group); log(family, `Left the group ${group}`); family.bump(); }, (error) => family.fail(error, `The group ${group} was not left.`)); }}
             >
               <Icon name="x" size={13} />
             </button>
@@ -249,32 +253,31 @@ function UdpOpen({ family }: { family: Family }) {
   );
 }
 
-function Half({ family, title, extra, children }: { family: Family; title: string; extra: () => MenuItem[]; children: ReactNode }) {
+export function TcpPage({ ctx, family }: { ctx: AppletCtx; family: Family }) {
   useFamily(family);
+  const ui = useUi();
   const o = family.opts;
   const set = (key: string) => (value: string) => { o[key] = value; family.bump(); };
-  const lit = family.isOpen || family.state.ended !== null;
-  const options = family.fam === "tcp"
-    ? <><Field label="Machine on the local network" placeholder="192.168.1.42" value={o.host} onChange={set("host")} width={190} /><Field label="Port" placeholder="9000" value={o.port} onChange={set("port")} width={84} /></>
-    : <Field label="Port (empty: the system picks one)" value={o.bind} onChange={set("bind")} width={230} />;
   return (
-    <section aria-label={title}>
-      <h2>{title}</h2>
-      <Wire family={family} extra={extra} />
-      <Notice family={family} />
-      <div className={`hp-duo__in ${family.state.ended ? "hp-frozen" : ""}`}>{lit ? children : <Stage family={family} options={options} />}</div>
-    </section>
+    <FamilyFrame
+      family={family}
+      extra={() => tcpMenu(ctx, family, ui)}
+      view={() => <TcpOpen family={family} />}
+      options={<><Field label="Machine on the local network" placeholder="192.168.1.42" value={o.host} onChange={set("host")} width={190} /><Field label="Port" placeholder="9000" value={o.port} onChange={set("port")} width={84} /></>}
+    />
   );
 }
 
-export function NetView({ ctx, tcp, udp }: { ctx: AppletCtx; tcp: Family; udp: Family }) {
+export function UdpPage({ family }: { family: Family }) {
+  useFamily(family);
   const ui = useUi();
+  const o = family.opts;
   return (
-    <div className="hp-body hardware-playground-net">
-      <div className="hp-duo">
-        <Half family={tcp} title="TCP connection" extra={() => tcpMenu(ctx, tcp, ui)}><TcpOpen family={tcp} /></Half>
-        <Half family={udp} title="UDP port" extra={() => udpMenu(udp, ui)}><UdpOpen family={udp} /></Half>
-      </div>
-    </div>
+    <FamilyFrame
+      family={family}
+      extra={() => udpMenu(family, ui)}
+      view={() => <UdpOpen family={family} />}
+      options={<Field label="Port (empty: the system picks one)" value={o.bind} onChange={(value) => { o.bind = value; family.bump(); }} width={230} />}
+    />
   );
 }

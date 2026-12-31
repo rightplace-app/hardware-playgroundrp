@@ -11,6 +11,8 @@ const PATHS: Record<string, ReactNode> = {
   drive: <path d="M22 12H2M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1zM6 16h.01M10 16h.01" />,
   net: <><rect x="16" y="16" width="6" height="6" rx="1" /><rect x="2" y="16" width="6" height="6" rx="1" /><rect x="9" y="2" width="6" height="6" rx="1" /><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3M12 12V8" /></>,
   down: <path d="m6 9 6 6 6-6" />,
+  left: <path d="m15 6-6 6 6 6" />,
+  plus: <path d="M12 5v14M5 12h14" />,
   right: <path d="m9 6 6 6-6 6" />,
   up: <path d="m6 15 6-6 6 6" />,
   more: <g fill="currentColor" stroke="none"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></g>,

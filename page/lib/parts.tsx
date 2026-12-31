@@ -3,14 +3,18 @@
 
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Art, CopyContextIcon, Icon } from "./icons";
-import { FAM, clearLog, clock, endedWords, hex2, isNet, quote, refusalWords, span, useFamily, useLog, type Fam, type Family, type Kind, type Level } from "./core";
+import { FAM, clearLog, clock, endedWords, hex2, isNet, refusalWords, span, useFamily, useLog, type Family, type Level, type LogOf } from "./core";
 
 // ---- what the page gives its parts ----
 
 export type MenuItem = { label: string; note?: string; checked?: boolean; run: () => void } | null;
 export interface Ui {
-  families: Record<Fam, Family>;
-  go(kind: Kind): void;
+  /** Shows one added device, or "overview". */
+  go(id: string): void;
+  /** Opens the window that adds a device. */
+  add(): void;
+  /** Takes a device off the list. RightPlace's approval stays as it is. */
+  remove(family: Family): void;
   /** Opens Settings on the Hardware page, or says the way there. */
   settings(): void;
   toast(text: string): void;
@@ -20,8 +24,8 @@ export interface Ui {
   show(input: { title: string; body: ReactNode }): void;
   closeWindow(): void;
   copy(text: string, said: string): void;
-  /** Hands the activity of some families to an agent as an rpid. */
-  copyContext(fams: Fam[], title: string): void;
+  /** Hands the activity of one device, or of all, to an agent as an rpid. */
+  copyContext(of: LogOf, title: string): void;
 }
 export const UiContext = createContext<Ui | null>(null);
 export const useUi = (): Ui => useContext(UiContext)!;
@@ -99,33 +103,18 @@ export function Wire({ family, extra }: { family: Family; extra?: () => MenuItem
   const info = FAM[fam];
   const [l0, l1, l2] = family.levels;
   const phase = family.phase;
-  const dev = family.current;
-  const named = l1 === "done" && !isNet(fam) && dev;
+  const named = l1 === "done" && !isNet(fam);
   const label0 = l0 === "done" ? "Turned on" : l0 === "broken" ? "Turned off" : "Turn on in Settings";
-  const label1 = l1 === "done" ? (named ? quote(fam, dev) : "Approved") : l1 === "broken" ? "Not approved" : "Approve";
+  const label1 = l1 === "done" ? (named ? family.name : "Approved") : l1 === "broken" ? "Not approved" : "Approve";
   const label2 = l2 === "live" ? null : l2 === "busy" ? "Opening" : phase === "ended" ? "Ended" : phase === "refused" && l2 === "broken" ? "Did not open" : "Open";
   const line = (level: Level) => <i className={`hp-wire__line ${level === "live" ? "hp-wire__line--live" : level === "done" || level === "busy" ? "hp-wire__line--on" : ""}`} />;
-  const again = isNet(fam) ? "Ask for approval again…" : `Choose another ${info.one}…`;
   return (
-    <div className="hp-wire" role="group" aria-label={`Connection steps, ${info.name}`}>
+    <div className="hp-wire" role="group" aria-label={`Connection steps, ${family.name}`}>
       <span className={`hp-wire__step hp-wire__step--${l0}`}><Node level={l0} index={0} /><span className="hp-wire__label">{label0}</span></span>
       {line(l1)}
       <span className={`hp-wire__step hp-wire__step--${l1}`}>
         <Node level={l1} index={1} />
-        {named ? (
-          <button
-            type="button"
-            className="hp-wire__label"
-            title="The name the device reports about itself"
-            onClick={(event) => ui.menu(event.currentTarget, [
-              ...family.approved.map((item) => ({ label: quote(fam, item), note: item.connected ? undefined : "not connected", checked: item.deviceKey === dev.deviceKey, run: () => family.pick(item.deviceKey) })),
-              null,
-              { label: again, run: () => void family.choose() },
-            ])}
-          >
-            {label1}<Icon name="down" size={14} />
-          </button>
-        ) : <span className="hp-wire__label">{label1}</span>}
+        <span className="hp-wire__label" title={named ? "The name the device reports about itself" : undefined}>{label1}</span>
       </span>
       {line(l2)}
       <span className={`hp-wire__step hp-wire__step--${l2}`}><Node level={l2} index={2} /><span className="hp-wire__label">{label2 ?? <>Open <Running family={family} /></>}</span></span>
@@ -135,11 +124,12 @@ export function Wire({ family, extra }: { family: Family; extra?: () => MenuItem
           type="button"
           className="hp-tool"
           title="More"
-          aria-label={`More for ${info.name}`}
+          aria-label={`More for ${family.name}`}
           onClick={(event) => ui.menu(event.currentTarget, [
-            { label: again, run: () => void family.choose() },
             { label: "Hardware settings", run: () => ui.settings() },
             ...(extra?.() ?? []),
+            null,
+            { label: "Remove from the Overview", run: () => ui.remove(family) },
           ])}
         >
           <Icon name="more" />
@@ -169,7 +159,7 @@ export function Notice({ family }: { family: Family }) {
     const words = refusalWords(refused.code);
     text = words.text; code = refused.code; raw = refused.raw;
     if (words.remedy === "settings") button = <button type="button" className="hp-btn" onClick={() => ui.settings()}>Open Hardware settings</button>;
-    if (words.remedy === "choose") button = <button type="button" className="hp-btn" onClick={() => void family.choose()}>Choose again</button>;
+    if (words.remedy === "choose") button = <button type="button" className="hp-btn" onClick={() => void family.choose()}>Approve…</button>;
     if (words.remedy === "overview") button = <button type="button" className="hp-btn" onClick={() => ui.go("overview")}>Show what is open</button>;
   } else if (err) {
     text = err.text; code = err.code; raw = err.raw;
@@ -195,7 +185,6 @@ export function Stage({ family, options, note }: { family: Family; options?: Rea
   const info = FAM[fam];
   const net = isNet(fam);
   const phase = family.phase;
-  const dev = family.current;
   if (phase === "loading") {
     return <div className="hp-stage"><div className="hp-bones" role="status" aria-label="Reading what this page is approved for"><i style={{ width: "70%" }} /><i /><i style={{ width: "84%" }} /><i style={{ width: "46%" }} /></div></div>;
   }
@@ -205,24 +194,24 @@ export function Stage({ family, options, note }: { family: Family; options?: Rea
     title = "This RightPlace is too old for this";
     text = `Update RightPlace to use a ${info.one} from an Applet.`;
   } else if (phase === "none") {
-    title = net ? "Not approved yet" : `No ${info.one} approved yet`;
-    text = net ? "Turn it on in Settings first. Then approve it here." : "Turn it on in Settings first. Then choose it here and RightPlace asks you to allow it.";
+    title = net ? "Not approved" : `${family.name} cannot be used now`;
+    text = net ? "The local network is turned off in Settings, or this page is not approved for it." : "It is turned off in Settings, or this page is not approved for it.";
     go = <>
       <button type="button" className="hp-link" onClick={() => ui.settings()}>Hardware settings</button>
-      <button type="button" className="hp-btn hp-btn--main hp-btn--lg" onClick={() => void family.choose()}>{net ? "Approve…" : `Choose a ${info.one}…`}</button>
+      <button type="button" className="hp-btn hp-btn--main hp-btn--lg" onClick={() => void family.choose()}>Approve…</button>
     </>;
   } else if (phase === "unplugged") {
-    title = `The ${info.one} you approved is not connected`;
+    title = `${family.name} is not connected`;
     text = fam === "drive" ? "Put it in, then look again." : "Plug it in or switch it on, then look again.";
     go = <button type="button" className="hp-btn hp-btn--main hp-btn--lg" onClick={() => void family.refresh()}>Look again</button>;
   } else if (phase === "opening") {
-    title = fam === "tcp" ? `Connecting to ${family.opts.host}` : fam === "udp" ? "Binding the port" : `Opening ${quote(fam, dev)}`;
+    title = fam === "tcp" ? `Connecting to ${family.opts.host}` : fam === "udp" ? "Binding the port" : `Opening ${family.name}`;
     text = fam === "camera" ? "The system may ask once whether RightPlace can use the camera." : "";
     go = <button type="button" className="hp-btn" onClick={() => void family.close()}>Cancel</button>;
   } else if (phase === "refused" && (code === "device_off" || code === "not_approved")) {
     title = "It cannot be opened";
   } else {
-    title = net ? (fam === "tcp" ? "Connect to a machine" : "Open a port for datagrams") : phase === "refused" ? `Try ${quote(fam, dev)} again` : `${quote(fam, dev)} is ready`;
+    title = net ? (fam === "tcp" ? "Connect to a machine" : "Open a port for datagrams") : phase === "refused" ? `Try ${family.name} again` : `${family.name} is ready`;
     text = phase === "refused" ? "" : note ?? "";
     opts = options;
     go = <button type="button" className="hp-btn hp-btn--main hp-btn--lg" onClick={() => void family.open()}>{info.open}</button>;
@@ -253,23 +242,23 @@ export function FamilyFrame({ family, view, options, note, extra }: { family: Fa
 
 // ---- the activity log ----
 
-export function Activity({ fams, title, tagged }: { fams: Fam[]; title: string; tagged: boolean }) {
+export function Activity({ of, title }: { of: LogOf; title: string }) {
   const ui = useUi();
-  const rows = useLog(fams);
+  const rows = useLog(of);
   const [open, setOpen] = useState(false);
   const list = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => { if (list.current) list.current.scrollTop = list.current.scrollHeight; }, [rows.length, open]);
   const last = rows[rows.length - 1];
-  const text = () => rows.map((row) => `${clock(row.t)} ${FAM[row.fam].name}: ${row.text}`).join("\n");
+  const text = () => rows.map((row) => `${clock(row.t)} ${row.name}: ${row.text}`).join("\n");
   return (
     <div className="hp-act">
       <div className="hp-act__bar">
         <button type="button" className="hp-act__open" aria-expanded={open} onClick={() => setOpen(!open)}>
-          <Icon name={open ? "down" : "up"} size={14} /><span>Activity</span><span className="hp-act__last">{!open && last ? last.text : ""}</span>
+          <Icon name={open ? "down" : "up"} size={14} /><span>Activity</span><span className="hp-act__last">{!open && last ? (of === null ? `${last.name}: ${last.text}` : last.text) : ""}</span>
         </button>
         <button type="button" className="hp-tool" title="Copy the activity" aria-label="Copy the activity" onClick={() => ui.copy(text(), "Activity copied")}><Icon name="copy" /></button>
-        <button type="button" className="hp-tool" title="Copy context" aria-label="Copy context" onClick={() => ui.copyContext(fams, title)}><CopyContextIcon /></button>
-        <button type="button" className="hp-tool" title="Clear" aria-label="Clear the activity" onClick={() => clearLog(fams)}><Icon name="trash" /></button>
+        <button type="button" className="hp-tool" title="Copy context" aria-label="Copy context" onClick={() => ui.copyContext(of, title)}><CopyContextIcon /></button>
+        <button type="button" className="hp-tool" title="Clear" aria-label="Clear the activity" onClick={() => clearLog(of)}><Icon name="trash" /></button>
       </div>
       {open && (
         <div className="hp-act__list" ref={list} role="log">
@@ -277,7 +266,7 @@ export function Activity({ fams, title, tagged }: { fams: Fam[]; title: string; 
           {rows.map((row, index) => (
             <div key={index} className={`hp-act__row ${row.err ? "hp-act__row--err" : ""}`}>
               <time className="hp-num">{clock(row.t)}</time>
-              <span>{tagged && <span className="hp-soft">{FAM[row.fam].short} </span>}{row.text}</span>
+              <span>{of === null && <span className="hp-soft">{row.name}: </span>}{row.text}</span>
             </div>
           ))}
         </div>

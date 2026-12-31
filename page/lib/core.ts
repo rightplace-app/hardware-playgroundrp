@@ -1,27 +1,20 @@
 // What every kind of hardware shares in Hardware Playground: the three steps (turned on, approved,
 // open), the session of one family, refusals in plain words and the activity log.
 //
-// A family's state lives here, outside React, so that a device stays open while another kind is on
-// screen. Views read it with useFamily().
+// One Family is one added device (or one TCP connection, one UDP port). Its state lives here, outside
+// React, so that it stays open while another one is on screen. Views read it with useFamily().
 
 import { useSyncExternalStore } from "react";
 import type { AppletCtx } from "@rightplace/applet-sdk/v2";
 
 export type Fam = "camera" | "gamepad" | "hid" | "serial" | "usb" | "drive" | "tcp" | "udp";
-export type Kind = "overview" | "camera" | "gamepad" | "hid" | "serial" | "usb" | "drive" | "net";
+export type Kind = "camera" | "gamepad" | "hid" | "serial" | "usb" | "drive" | "net";
 
 export const FAMS: Fam[] = ["camera", "gamepad", "hid", "serial", "usb", "drive", "tcp", "udp"];
-export const KINDS: Array<{ id: Exclude<Kind, "overview">; label: string; icon: string }> = [
-  { id: "camera", label: "Camera", icon: "Camera" },
-  { id: "gamepad", label: "Game controller", icon: "Gamepad2" },
-  { id: "hid", label: "HID device", icon: "Keyboard" },
-  { id: "serial", label: "Serial port", icon: "Cable" },
-  { id: "usb", label: "USB device", icon: "Usb" },
-  { id: "drive", label: "Removable drive", icon: "HardDrive" },
-  { id: "net", label: "Local network", icon: "Network" },
-];
+/** The lucide icon of each kind in RightPlace's sidebar. */
+export const SIDEBAR_ICON: Record<Kind, string> = { camera: "Camera", gamepad: "Gamepad2", hid: "Keyboard", serial: "Cable", usb: "Usb", drive: "HardDrive", net: "Network" };
 
-export const FAM: Record<Fam, { kind: Exclude<Kind, "overview">; one: string; name: string; short: string; open: string }> = {
+export const FAM: Record<Fam, { kind: Kind; one: string; name: string; short: string; open: string }> = {
   camera: { kind: "camera", one: "camera", name: "Camera", short: "Camera", open: "Open camera" },
   gamepad: { kind: "gamepad", one: "game controller", name: "Game controller", short: "Game controller", open: "Open controller" },
   hid: { kind: "hid", one: "HID device", name: "HID device", short: "HID device", open: "Open device" },
@@ -31,7 +24,6 @@ export const FAM: Record<Fam, { kind: Exclude<Kind, "overview">; one: string; na
   tcp: { kind: "net", one: "local network connection (TCP)", name: "Local network connection (TCP)", short: "TCP connection", open: "Connect" },
   udp: { kind: "net", one: "local network port (UDP)", name: "Local network port (UDP)", short: "UDP port", open: "Bind port" },
 };
-export const famsOf = (kind: Kind): Fam[] => (kind === "net" ? ["tcp", "udp"] : kind === "overview" ? FAMS : [kind]);
 export const isNet = (fam: Fam) => fam === "tcp" || fam === "udp";
 
 export interface Dev {
@@ -48,7 +40,7 @@ export function quote(fam: Fam, dev: Dev | null | undefined): string {
   if (dev.label) return `“${dev.label}”`;
   const path = dev.facts?.path;
   if (typeof path === "string" && path) return path;
-  return dev.connected ? "A device that reports no name" : `A ${FAM[fam].one} that is not connected`;
+  return dev.connected ? "A device that reports no name" : `${fam === "hid" ? "An" : "A"} ${FAM[fam].one}`;
 }
 
 // ---- refusals in plain words: [sentence, what the button does] ----
@@ -95,33 +87,35 @@ export function refusalWords(code: string): { text: string; remedy: Remedy } {
 
 // ---- the activity log, one for the page ----
 
-export interface LogRow { t: number; fam: Fam; text: string; err: boolean }
+/** `null` stands for every device. */
+export type LogOf = string | null;
+export interface LogRow { t: number; id: string; fam: Fam; name: string; text: string; err: boolean }
 const logRows: LogRow[] = [];
 const logListeners = new Set<() => void>();
 let logVersion = 0;
-export function log(fam: Fam, text: string, err = false): void {
-  logRows.push({ t: Date.now(), fam, text, err });
+export function log(family: Family, text: string, err = false): void {
+  logRows.push({ t: Date.now(), id: family.id, fam: family.fam, name: family.name, text, err });
   if (logRows.length > 400) logRows.shift();
   logVersion += 1;
   logListeners.forEach((listener) => listener());
 }
-export function clearLog(fams: Fam[]): void {
-  for (let index = logRows.length - 1; index >= 0; index -= 1) if (fams.includes(logRows[index].fam)) logRows.splice(index, 1);
+export function clearLog(of: LogOf): void {
+  for (let index = logRows.length - 1; index >= 0; index -= 1) if (of === null || logRows[index].id === of) logRows.splice(index, 1);
   logVersion += 1;
   logListeners.forEach((listener) => listener());
 }
-export function useLog(fams: Fam[]): LogRow[] {
+export function useLog(of: LogOf): LogRow[] {
   useSyncExternalStore(
     (listener) => { logListeners.add(listener); return () => logListeners.delete(listener); },
     () => logVersion,
   );
-  return logRows.filter((row) => fams.includes(row.fam));
+  return logOf(of);
 }
-/** The rows of some families as they are now, for code that is no component. */
-export const logOf = (fams: Fam[]): LogRow[] => logRows.filter((row) => fams.includes(row.fam));
+/** The rows as they are now, for code that is no component. */
+export const logOf = (of: LogOf): LogRow[] => logRows.filter((row) => of === null || row.id === of);
 export const clock = (t: number) => new Date(t).toTimeString().slice(0, 8);
 
-// ---- one family ----
+// ---- one added device ----
 
 export type Phase = "loading" | "missing" | "none" | "approved" | "unplugged" | "opening" | "open" | "ended" | "refused";
 export type Level = "todo" | "unknown" | "next" | "done" | "busy" | "live" | "broken";
@@ -158,7 +152,14 @@ export interface Driver {
 }
 
 export class Family {
+  readonly id: string;
   readonly fam: Fam;
+  /** 2, 3, ... when an earlier device in the list reports the same name. */
+  num = 1;
+  /** The person allowed another device than this one: whoever keeps the list adds it. */
+  onOther?: (deviceKey: string) => void;
+  /** What was set before opening changed in a way worth keeping (the address of a connection). */
+  onKeep?: () => void;
   state: FamilyState = { loading: true, missing: false, devices: [], netApproved: false, key: null, opening: false, openedAt: null, ended: null, refused: null, err: null };
   /** The kind's own values (frames, lines, the tree, ...); changed in place, then `bump()`. */
   data: Record<string, any> = {};
@@ -171,22 +172,28 @@ export class Family {
   private closer: (() => Promise<void>) | null = null;
   private attempt = 0;
 
-  constructor(fam: Fam) { this.fam = fam; }
+  constructor(id: string, fam: Fam) { this.id = id; this.fam = fam; }
+
+  /** What the page calls it: the name the device reports, or where a connection goes. */
+  get name(): string {
+    const { host, port, bind } = this.opts;
+    const base = this.fam === "tcp" ? (host && port ? `${host}:${port}` : "TCP connection")
+      : this.fam === "udp" ? (bind ? `UDP port ${bind}` : "UDP port")
+      : quote(this.fam, this.current?.connected ? this.current : this.lastDev ?? this.current);
+    return this.num > 1 ? `${base} ${this.num}` : base;
+  }
 
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => this.listeners.delete(listener); };
   snapshot = () => this.version;
   private emit() { this.version += 1; this.listeners.forEach((listener) => listener()); }
   set(patch: Partial<FamilyState>) {
     this.state = { ...this.state, ...patch };
-    this.stateVersion += 1;
     this.stateListeners.forEach((listener) => listener());
     this.emit();
   }
   /** Changes of the steps only (not of every frame or report): for the menu and the Overview. */
   private stateListeners = new Set<() => void>();
-  private stateVersion = 0;
   subscribeState = (listener: () => void) => { this.stateListeners.add(listener); return () => this.stateListeners.delete(listener); };
-  stateSnapshot = () => this.stateVersion;
   /** Tells the views that `data` or `opts` changed; many calls in one frame draw once. */
   bump() {
     if (this.scheduled) return;
@@ -197,9 +204,9 @@ export class Family {
   }
 
   get isOpen() { return this.state.openedAt !== null; }
-  get approved(): Dev[] { return this.state.devices; }
-  get current(): Dev | null { return this.state.devices.find((dev) => dev.deviceKey === this.state.key) ?? this.state.devices[0] ?? null; }
-  /** The device the last session was on, also when it is no longer in the list. */
+  /** The device as RightPlace lists it now; null while this page may not use it. */
+  get current(): Dev | null { return this.state.devices.find((dev) => dev.deviceKey === this.state.key) ?? null; }
+  /** The device as it was last seen, also when it is no longer in the list. */
   lastDev: Dev | null = null;
   get phase(): Phase {
     const s = this.state;
@@ -239,6 +246,7 @@ export class Family {
       } else {
         const devices = await this.driver.list();
         this.set({ devices, loading: false });
+        if (this.current?.connected) this.lastDev = this.current;
       }
     } catch (error) {
       this.set({ loading: false });
@@ -246,30 +254,18 @@ export class Family {
     }
   }
 
-  /** RightPlace's own approval card. */
+  /** RightPlace's own approval card, for a device this page may not use at the moment. */
   async choose(): Promise<void> {
     try {
       const picked = await this.driver.request();
-      if (picked === null) { log(this.fam, "The approval was closed without a choice"); return; }
-      if (this.isOpen && typeof picked === "string" && picked !== this.state.key) await this.close();
+      if (picked === null) { log(this, "The approval was closed without a choice"); return; }
+      if (typeof picked === "string" && picked !== this.state.key) { this.onOther?.(picked); return; }
       await this.refresh();
-      const patch: Partial<FamilyState> = { refused: null, ended: null, err: null };
-      if (typeof picked === "string") patch.key = picked;
-      this.set(patch);
-      log(this.fam, `Approved: ${quote(this.fam, typeof picked === "string" ? this.state.devices.find((dev) => dev.deviceKey === picked) : null)}`);
+      this.set({ refused: null, ended: null, err: null });
+      log(this, "Approved");
     } catch (error) {
       this.fail(error, "RightPlace could not ask for the approval.");
     }
-  }
-
-  pick(deviceKey: string): void {
-    if (deviceKey === this.current?.deviceKey) return;
-    const wasOpen = this.isOpen;
-    void (async () => {
-      if (wasOpen) await this.close();
-      this.set({ key: deviceKey, refused: null, ended: null, err: null });
-      if (wasOpen) await this.open();
-    })();
   }
 
   async open(): Promise<void> {
@@ -277,19 +273,21 @@ export class Family {
     const dev = isNet(this.fam) ? null : this.current;
     if (!isNet(this.fam) && !dev) { await this.choose(); return; }
     const attempt = (this.attempt += 1);
-    this.lastDev = dev;
-    this.set({ opening: true, refused: null, ended: null, err: null, key: dev?.deviceKey ?? this.state.key });
+    // RightPlace gives no name for a device that is not connected: keep the one it had.
+    if (dev && (dev.connected || !this.lastDev)) this.lastDev = dev;
+    if (isNet(this.fam)) this.onKeep?.();
+    this.set({ opening: true, refused: null, ended: null, err: null });
     try {
       const closer = await this.driver.start(dev);
       if (attempt !== this.attempt) { void closer().catch(() => undefined); return; }
       this.closer = closer;
       this.set({ opening: false, openedAt: Date.now() });
-      log(this.fam, this.driver.opened(dev));
+      log(this, this.driver.opened(dev));
     } catch (error) {
       if (attempt !== this.attempt) return;
       const code = codeOf(error);
       this.set({ opening: false, refused: { code, raw: rawOf(error) } });
-      log(this.fam, `${refusalWords(code).text} (${code})`, true);
+      log(this, `${refusalWords(code).text} (${code})`, true);
       // The list may have changed (turned off, approval removed): the wire shows which step broke.
       if (code === "device_off" || code === "not_approved" || code === "device_unavailable") void this.refreshQuietly();
     }
@@ -309,7 +307,7 @@ export class Family {
     const ran = this.ranSeconds();
     const wasOpen = this.isOpen;
     this.set({ opening: false, openedAt: null });
-    if (wasOpen) log(this.fam, `Closed ${quote(this.fam, this.lastDev)} after ${span(ran)}`);
+    if (wasOpen) log(this, `Closed after ${span(ran)}`);
     try { await closer?.(); } catch { /* closing twice is not an error */ }
   }
 
@@ -323,7 +321,7 @@ export class Family {
     const closer = this.closer;
     this.closer = null;
     const ran = this.ranSeconds();
-    const key = this.lastDev?.deviceKey ?? this.state.key;
+    const key = this.state.key;
     this.set({ openedAt: null });
     void closer?.().catch(() => undefined);
     let why: EndWhy = "other";
@@ -340,7 +338,7 @@ export class Family {
       }
     } catch { /* keeps "other" */ }
     this.set({ ended: { why, ran } });
-    log(this.fam, `${endedWords(this, why)} (${isEnded(error) ? "session_ended" : codeOf(error)})`, true);
+    log(this, `${endedWords(this, why)} (${isEnded(error) ? "session_ended" : codeOf(error)})`, true);
   }
 
   /** An error of one action while the session stays open: shown in the strip under the wire. */
@@ -349,7 +347,7 @@ export class Family {
     const code = codeOf(error);
     const words = text ?? actionWords(code);
     this.set({ err: { code, text: words, raw: rawOf(error) } });
-    log(this.fam, `${words} (${code})`, true);
+    log(this, `${words} (${code})`, true);
   }
   /** A mistake the page caught itself before asking RightPlace. */
   refuseHere(text: string): void {
@@ -372,7 +370,7 @@ const ACTIONS: Record<string, string> = {
 const actionWords = (code: string) => ACTIONS[code] ?? REFUSALS[code]?.[0] ?? "It did not work.";
 
 export function endedWords(family: Family, why: EndWhy): string {
-  const name = quote(family.fam, family.lastDev);
+  const name = family.name;
   if (why === "unplug") {
     if (family.fam === "tcp") return "The other side closed the connection.";
     if (family.fam === "udp") return "RightPlace ended the session.";
@@ -384,14 +382,6 @@ export function endedWords(family: Family, why: EndWhy): string {
 }
 
 export const span = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-
-/** Follows the steps of every family, without drawing again for each frame a device sends. */
-export function useSteps(families: Record<Fam, Family>): void {
-  useSyncExternalStore(
-    (listener) => { const undo = FAMS.map((fam) => families[fam].subscribeState(listener)); return () => undo.forEach((stop) => stop()); },
-    () => FAMS.reduce((sum, fam) => sum + families[fam].stateSnapshot(), 0),
-  );
-}
 
 export function useFamily(family: Family): Family {
   useSyncExternalStore(family.subscribe, family.snapshot);

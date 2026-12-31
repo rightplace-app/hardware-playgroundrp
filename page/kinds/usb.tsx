@@ -70,7 +70,7 @@ export function usbMenu(family: Family, ui: Ui): MenuItem[] {
         title: `Reset ${quote("usb", family.lastDev)}?`,
         text: "Claimed interfaces are released. The device may come back as a new one to open.",
         button: "Reset",
-        run: () => { session.reset().then(() => { log("usb", "Reset the device"); void describeAgain(family); }, (error) => family.fail(error, "The device was not reset.")); },
+        run: () => { session.reset().then(() => { log(family, "Reset the device"); void describeAgain(family); }, (error) => family.fail(error, "The device was not reset.")); },
       }),
     },
     null,
@@ -78,8 +78,8 @@ export function usbMenu(family: Family, ui: Ui): MenuItem[] {
       label: "Check: send a request that changes the device",
       run: () => {
         session.controlTransferOut({ requestType: "standard", recipient: "device", request: 0x09, value: 1, index: 0 }).then(
-          () => { log("usb", "Was not refused: SET_CONFIGURATION was carried out", true); ui.toast("It was not refused"); },
-          (error) => { log("usb", `Refused, as it should be: SET_CONFIGURATION answered ${codeOf(error)}`); ui.toast("Refused, as it should be"); },
+          () => { log(family, "Was not refused: SET_CONFIGURATION was carried out", true); ui.toast("It was not refused"); },
+          (error) => { log(family, `Refused, as it should be: SET_CONFIGURATION answered ${codeOf(error)}`); ui.toast("Refused, as it should be"); },
         );
       },
     },
@@ -111,14 +111,14 @@ export function UsbView({ family }: { family: Family }) {
   };
   const result = (res: Omit<Result, "ms">, started: number) => {
     d.res = { ...res, ms: Math.round(performance.now() - started) };
-    log("usb", `${res.title}: ${res.status}, ${res.len} bytes${res.data && res.data.length ? ` ${Array.from(res.data.subarray(0, 18), hex2).join(" ")}` : ""}`, res.status === "stall");
+    log(family, `${res.title}: ${res.status}, ${res.len} bytes${res.data && res.data.length ? ` ${Array.from(res.data.subarray(0, 18), hex2).join(" ")}` : ""}`, res.status === "stall");
     family.bump();
   };
   const claim = (item: Interface, on: boolean) => {
     if (!session) return;
     const n = item.interfaceNumber;
     (on ? session.claimInterface(n) : session.releaseInterface(n)).then(
-      () => { family.dismiss(); log("usb", `${on ? "Claimed" : "Released"} interface ${n}`); void describeAgain(family); },
+      () => { family.dismiss(); log(family, `${on ? "Claimed" : "Released"} interface ${n}`); void describeAgain(family); },
       (error) => {
         const code = codeOf(error);
         family.fail(error, code === "interface_busy" ? `Interface ${n} is held by another program or by the system's own driver.` : code === "permission_denied" ? `Interface ${n} is an input interface. It can only be used through a device turned on as an input device.` : `Interface ${n} was not ${on ? "claimed" : "released"}.`);
@@ -239,7 +239,7 @@ export function UsbView({ family }: { family: Family }) {
           className="hp-btn"
           style={{ alignSelf: "start" }}
           disabled={active || !open}
-          onClick={() => { session?.selectConfiguration(value).then(() => { log("usb", `Selected configuration ${value}`); void describeAgain(family); }, (error) => family.fail(error, `Configuration ${value} was not selected.`)); }}
+          onClick={() => { session?.selectConfiguration(value).then(() => { log(family, `Selected configuration ${value}`); void describeAgain(family); }, (error) => family.fail(error, `Configuration ${value} was not selected.`)); }}
         >
           Select
         </button>
@@ -324,7 +324,7 @@ export function UsbView({ family }: { family: Family }) {
                 onClick={() => {
                   const halt = res.halt!;
                   session?.clearHalt(halt.direction, halt.endpoint).then(
-                    () => { d.res = null; log("usb", `Cleared the halt of endpoint ${halt.endpoint} ${halt.direction}`); family.bump(); },
+                    () => { d.res = null; log(family, `Cleared the halt of endpoint ${halt.endpoint} ${halt.direction}`); family.bump(); },
                     (error) => family.fail(error, "The halt was not cleared."),
                   );
                 }}

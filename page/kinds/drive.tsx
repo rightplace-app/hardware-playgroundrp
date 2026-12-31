@@ -75,8 +75,8 @@ export function driveMenu(family: Family, ui: Ui): MenuItem[] {
       label: "Check: read a file outside the drive",
       run: () => {
         session.readFile("../outside.txt", { maxBytes: 16 }).then(
-          () => { log("drive", "Was not refused: ../outside.txt was read", true); ui.toast("It was not refused"); },
-          (error) => { log("drive", `Refused, as it should be: ../outside.txt answered ${codeOf(error)}`); ui.toast("Refused, as it should be"); },
+          () => { log(family, "Was not refused: ../outside.txt was read", true); ui.toast("It was not refused"); },
+          (error) => { log(family, `Refused, as it should be: ../outside.txt answered ${codeOf(error)}`); ui.toast("Refused, as it should be"); },
         );
       },
     },
@@ -97,12 +97,12 @@ export function DriveView({ family }: { family: Family }) {
   const canWrite = open && !info?.readOnly && !d.copy;
   const used = info && info.totalBytes > 0 ? Math.round((1 - info.availableBytes / info.totalBytes) * 30) : 0;
 
-  const cd = (parts: string[]) => { d.path = parts; d.file = null; family.bump(); void reload(family).then(() => log("drive", `Listed /${pathOf(parts)}`)); };
+  const cd = (parts: string[]) => { d.path = parts; d.file = null; family.bump(); void reload(family).then(() => log(family, `Listed /${pathOf(parts)}`)); };
   const read = (entry: Entry) => {
     if (!session) return;
     if (entry.kind === "link") { family.refuseHere("A link is listed but never followed."); return; }
     session.readFile(pathOf(d.path, entry.name), { maxBytes: 1048576 }).then(
-      (answer) => { d.file = { name: entry.name, data: answer.data, size: answer.size, end: answer.end }; log("drive", `Read ${entry.name}, ${answer.data.length} bytes`); family.bump(); },
+      (answer) => { d.file = { name: entry.name, data: answer.data, size: answer.size, end: answer.end }; log(family, `Read ${entry.name}, ${answer.data.length} bytes`); family.bump(); },
       (error) => family.fail(error, `${entry.name} could not be read.`),
     );
   };
@@ -110,7 +110,7 @@ export function DriveView({ family }: { family: Family }) {
     if (!session) return;
     const path = pathOf(d.path, name);
     try {
-      if (bytes.length > PART) log("drive", `Writing ${name}, ${size(bytes.length)}, in parts of ${size(PART)}`);
+      if (bytes.length > PART) log(family, `Writing ${name}, ${size(bytes.length)}, in parts of ${size(PART)}`);
       d.copy = { name, done: 0, of: bytes.length };
       family.bump();
       for (let at = 0; at === 0 || at < bytes.length; at += PART) {
@@ -119,7 +119,7 @@ export function DriveView({ family }: { family: Family }) {
         family.bump();
       }
       d.copy = null;
-      log("drive", `Wrote ${name}, ${size(bytes.length)}`);
+      log(family, `Wrote ${name}, ${size(bytes.length)}`);
       await reload(family);
     } catch (error) {
       d.copy = null;
@@ -144,7 +144,7 @@ export function DriveView({ family }: { family: Family }) {
             disabled={!canWrite}
             onClick={() => ui.ask({
               title: "New folder", value: "untitled", button: "Create",
-              run: (name) => { session?.makeFolder(pathOf(d.path, name)).then(() => { log("drive", `Made the folder ${name}`); void reload(family); }, (error) => family.fail(error, `The folder ${name} was not made.`)); },
+              run: (name) => { session?.makeFolder(pathOf(d.path, name)).then(() => { log(family, `Made the folder ${name}`); void reload(family); }, (error) => family.fail(error, `The folder ${name} was not made.`)); },
             })}
           >
             New folder
@@ -221,7 +221,7 @@ export function DriveView({ family }: { family: Family }) {
                 onClick={() => {
                   const line = new TextEncoder().encode("line added by Hardware Playground\n");
                   session?.writeFile(pathOf(d.path, file.name), line, { append: true }).then(
-                    () => { log("drive", `Added ${line.length} bytes to ${file.name}`); void reload(family); const entry = (d.entries as Entry[]).find((item) => item.name === file.name); if (entry) read(entry); },
+                    () => { log(family, `Added ${line.length} bytes to ${file.name}`); void reload(family); const entry = (d.entries as Entry[]).find((item) => item.name === file.name); if (entry) read(entry); },
                     (error) => family.fail(error, `Nothing was added to ${file.name}.`),
                   );
                 }}
@@ -236,7 +236,7 @@ export function DriveView({ family }: { family: Family }) {
                   title: `Remove ${file.name}?`,
                   text: "It is deleted from the drive at once. There is no Trash.",
                   button: "Remove",
-                  run: () => { session?.remove(pathOf(d.path, file.name)).then(() => { d.file = null; log("drive", `Removed ${file.name}`); void reload(family); }, (error) => family.fail(error, `${file.name} was not removed.`)); },
+                  run: () => { session?.remove(pathOf(d.path, file.name)).then(() => { d.file = null; log(family, `Removed ${file.name}`); void reload(family); }, (error) => family.fail(error, `${file.name} was not removed.`)); },
                 })}
               >
                 Remove…

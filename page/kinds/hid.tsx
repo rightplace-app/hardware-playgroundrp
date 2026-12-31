@@ -246,7 +246,7 @@ export function HidView({ family }: { family: Family }) {
                     const bytes = sendBytes();
                     if (!bytes || !session) return;
                     session.write(bytes).then(
-                      (written) => { log("hid", `Sent output report, ${written} bytes: ${Array.from(bytes, hex2).join(" ")}`); ui.toast(`${written} bytes sent`); },
+                      (written) => { log(family, `Sent output report, ${written} bytes: ${Array.from(bytes, hex2).join(" ")}`); ui.toast(`${written} bytes sent`); },
                       (error) => family.fail(error, "The output report was not sent."),
                     );
                   }}
@@ -270,7 +270,7 @@ export function HidView({ family }: { family: Family }) {
                     const id = reportId();
                     if (id === null || !session) return;
                     session.getFeatureReport(id).then(
-                      (bytes) => { d.feat = bytes; log("hid", `Read feature report ${id}: ${Array.from(bytes, hex2).join(" ")}`); family.bump(); },
+                      (bytes) => { d.feat = bytes; log(family, `Read feature report ${id}: ${Array.from(bytes, hex2).join(" ")}`); family.bump(); },
                       (error) => family.fail(error, "The feature report was not read."),
                     );
                   }}
@@ -287,7 +287,7 @@ export function HidView({ family }: { family: Family }) {
                     if (id === null || !bytes || !session) return;
                     const whole = Uint8Array.from([id, ...bytes]);
                     session.sendFeatureReport(whole).then(
-                      () => { log("hid", `Sent feature report ${id}: ${Array.from(bytes, hex2).join(" ")}`); ui.toast("Feature report sent"); },
+                      () => { log(family, `Sent feature report ${id}: ${Array.from(bytes, hex2).join(" ")}`); ui.toast("Feature report sent"); },
                       (error) => family.fail(error, "The feature report was not sent."),
                     );
                   }}
