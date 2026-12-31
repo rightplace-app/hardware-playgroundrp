@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 2,
+  "id": "@rightplace/hardware-playground",
+  "version": "0.1.0",
+  "name": "Hardware Playground",
+  "author": "RightPlace Team",
+  "description": "Try the hardware of this computer from an Applet: cameras, game controllers, HID devices, serial ports, USB devices, removable drives and the local network.",
+  "icon": "Cpu",
+  "color": "#f08a24",
+  "category": "Developer",
+  "maturity": "alpha",
+  "resourceTypes": [
+    "rightplace.hardware-playground.playground"
+  ],
+  "folderTemplate": "rightplace/hardware-playground/{slug}",
+  "scopes": [
+    "resources:read",
+    "resources:write",
+    "hardware:camera",
+    "hardware:gamepad",
+    "hardware:hid",
+    "hardware:serial",
+    "hardware:usb",
+    "hardware:drive",
+    "network:tcp",
+    "network:udp"
+  ],
+  "categories": [],
+  "methods": [],
+  "events": {
+    "publishes": [],
+    "subscribes": []
+  },
+  "tools": [],
+  "tabs": [
+    {
+      "id": "content",
+      "label": "Playground"
+    }
+  ],
+  "addForm": {
+    "fields": [
+      {
+        "id": "name-env",
+        "type": "rp-name-env",
+        "key": "_meta",
+        "label": ""
+      }
+    ]
+  },
+  "frontend": {
+    "entry": "dist/index.js",
+    "mount": "mount"
+  }
+}
