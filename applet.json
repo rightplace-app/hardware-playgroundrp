@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "id": "@rightplace/hardware-playground",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "name": "Hardware Playground",
   "author": "RightPlace Team",
   "description": "Try the hardware of this computer from an Applet: cameras, game controllers, HID devices, serial ports, USB devices, removable drives and the local network.",
@@ -24,7 +24,10 @@
     "hardware:drive",
     "network:tcp",
     "network:udp",
-    "places:write"
+    "places:write",
+    "clipboard:write",
+    "context_ids:create",
+    "navigation:write"
   ],
   "categories": [],
   "methods": [],
