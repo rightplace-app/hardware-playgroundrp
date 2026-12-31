@@ -10,13 +10,12 @@ export const STYLES = `
 .hp{container:hp/inline-size;position:relative;height:100%;min-height:0;display:flex;flex-direction:column;color:var(--hp-fg);background:var(--hp-bg);line-height:1.45}
 .hp *{box-sizing:border-box;min-width:0}
 .hp [hidden]{display:none!important}
-.hp button,.hp input,.hp-layer button{font:inherit;color:inherit}
-.hp button,.hp-layer button{cursor:pointer;border:0;background:none;padding:0;text-align:left}
-.hp-layer svg{display:block;flex:none}
-.hp button:disabled{cursor:default;opacity:.7}
-.hp p,.hp h1,.hp h2,.hp h3,.hp ul,.hp dl,.hp dd{margin:0;padding:0}
-.hp h1,.hp h2,.hp h3{font-weight:600}
-.hp svg{display:block;flex:none}
+:where(.hp,.hp-layer) :where(button,input){font:inherit;color:inherit}
+:where(.hp,.hp-layer) :where(button){cursor:pointer;border:0;background:none;padding:0;text-align:left}
+:where(.hp,.hp-layer) button:disabled{cursor:default;opacity:.7}
+:where(.hp) :where(p,h1,h2,h3,ul,dl,dd){margin:0;padding:0}
+:where(.hp) :where(h1,h2,h3){font-weight:600}
+:where(.hp,.hp-layer) :where(svg){display:block;flex:none}
 .hp-soft{color:var(--hp-soft)}
 .hp-num{font-variant-numeric:tabular-nums}
 .hp-grow{flex:1}
